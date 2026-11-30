@@ -4500,16 +4500,27 @@ def run_scan_ports(selected_ips, sudo_password, ports="-p-", out_dir=None):
     # A domain that ended without any port rows gets one 'without detection' row so it appears in the table
     for domain in selected_ips:
         if domain not in domains_with_rows:
-            results.append({
-                'target': domain,
-                'target_original': domain,
-                'port': 'Without DETECTION',
-                'service': 'Without DETECTION',
-                'version': 'Without DETECTION',
-                'status': 'N/A',  # No detection - the status cannot be determined
-                'sin_detection': True
-            })
+            for scan_target in selected_ips[domain]:
+                results.append({
+                    'target': domain,
+                    'target_original': domain,
+                    'ip': _row_ip(domain, [scan_target]),
+                    'port': 'Without DETECTION',
+                    'service': 'Without DETECTION',
+                    'version': 'Without DETECTION',
+                    'status': 'N/A',  # No detection - the status cannot be determined
+                    'sin_detection': True
+                })
     return results
+
+def _row_ip(name, candidates):
+    """IP to show in a row without port data: the first valid candidate, or the first IP the name resolves to."""
+    for candidate in candidates:
+        if is_ip_valid(candidate):
+            return candidate
+    resolved = resolve_ips_a_aaaa(name, attempts=1)
+    return resolved[0] if resolved else ""
+
 
 def sort_scan_rows(results, domain_base=None):
     """Orders the port rows by domain, IP and port, and labels only the first row of each domain.
@@ -4569,7 +4580,7 @@ def print_table_nmap(results, domain_base=None):
 
     width1 = max(22, min(width1 + 2, 60))
     width2 = max(17, min(width2 + 2, 41))
-    width3 = max(8, min(width3 + 2, 15))
+    width3 = max(8, min(width3 + 2, 19))  # wide enough for 'Without DETECTION'
     width4 = max(10, min(width4 + 2, 25))
     width5 = max(15, min(width5 + 2, 40))
     width6 = max(8, min(width6 + 2, 12))
@@ -4612,7 +4623,7 @@ def print_table_nmap(results, domain_base=None):
             if r.get('sin_detection', False):
                 color_subdomain = Colors.ORANGE
                 color_other_columns = Colors.ORANGE
-                # Use the text of the row itself: 'Without DETECTION' or, for skipped CDN domains, 'Skipped (CDN)'
+                # Use the text of the row itself: 'Without DETECTION' or, for CDN domains that were not scanned, 'Not scanned' / 'Shared IP CDN'
                 port_txt = r.get('port') or "Without DETECTION"
                 service_txt = r.get('service') or "Without DETECTION"
                 version_txt = r.get('version') or "Without DETECTION"
@@ -4620,9 +4631,11 @@ def print_table_nmap(results, domain_base=None):
             # Color for status: green if open, orange if closed
             color_status = Colors.GREEN if status_txt == 'open' else Colors.ORANGE
 
+            # Rows without port data (no detection, CDN not scanned) show their IP in red
+            color_ip = Colors.RED if r.get('sin_detection', False) else color_other_columns
             cells = [
                 (target_text(r) if first_of_target else "", color_subdomain),
-                ((ip or "-") if first_of_ip else "", color_other_columns),
+                ((ip or "-") if first_of_ip else "", color_ip),
                 (port_txt, color_other_columns),
                 (service_txt, color_other_columns),
                 (version_txt, color_other_columns),
@@ -5174,8 +5187,9 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
         results_nmap.append({
             'target': cdn_name,
             'target_original': cdn_name,
-            'port': 'Skipped (CDN)',
-            'service': 'Skipped (CDN)',
+            'ip': _row_ip(cdn_name, subdomains_per_ip.get(cdn_name, [])),
+            'port': 'Not scanned',
+            'service': 'Shared IP CDN',
             'version': cdn_provider,
             'status': 'N/A',
             'sin_detection': True

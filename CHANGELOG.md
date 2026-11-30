@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 - IP selection menu, asked once per group of domains that share IPs: scan only the most shared IP or all IPs of the group
 - Colored table of the shared IPs of a group, with the share of domains per IP
-- CDN detection (CloudFront, Cloudflare, Akamai, Fastly and others) by CNAME, reverse DNS, Cloudflare's published ranges or HTTP response headers (`cf-ray`, `x-amz-cf-id`...), reported as a finding. The headers catch CDNs that DNS cannot reveal, such as Cloudflare in front of hosting IPs outside its published ranges. Before a port scan the program asks whether to skip the CDN domains (recommended) or scan them anyway. Skipped domains appear in the results table as `Skipped (CDN)`
+- CDN detection (CloudFront, Cloudflare, Akamai, Fastly and others) by CNAME, reverse DNS, Cloudflare's published ranges or HTTP response headers (`cf-ray`, `x-amz-cf-id`...), reported as a finding. The headers catch CDNs that DNS cannot reveal, such as Cloudflare in front of hosting IPs outside its published ranges. Before a port scan the program asks whether to skip the CDN domains (recommended) or scan them anyway. Skipped domains appear in the results table as `Not scanned` / `Shared IP CDN`, with their IP in red
 - Findings: wildcard DNS, CDN providers and IPs shared by several names are reported in a Findings table and exported (`*_findings.csv/json`, `*_wildcard_matches.csv/json`, Excel sheets)
 - Wildcard DNS detection: random names are resolved before the scan. Brute-force and pattern matches that only resolve through the wildcard are set apart from Table 1 and reported as findings, never deleted. Names confirmed by OSINT stay in the table
 - Warning `[nmap silent MM:SS]` in the progress bar when Nmap prints nothing for 10 minutes
@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Each unique IP is scanned once; its results are copied to every domain that resolves to it
+- Rows without port data (no detection, or CDN domains that were not scanned) show their IP in red instead of a dash, one row per scanned IP. The PORT column is wide enough for `Without DETECTION`
 - The port results table and `*_table2_nmap_results.csv/json` have an `ip` column. Rows are ordered by domain, IP and port, and the domain and the IP are shown once per group, so ports repeated across the IPs of one domain are no longer ambiguous
 - Shared-IP tables use the same colors as the port results table: blue borders, colored text
 - Result folders in `RESULTS/` are no longer deleted automatically (before, only the 3 most recent were kept)
