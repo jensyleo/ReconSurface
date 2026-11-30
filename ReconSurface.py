@@ -981,6 +981,18 @@ def consolidate_xml_session(out_dir):
     except Exception:
         return None
 
+# Sheets of the consolidated Excel, in workbook order: (end of the file name, sheet name).
+# Each sheet is named for what it contains (a sheet name is 31 characters at most).
+EXCEL_SHEETS = [
+    ("table1_subdomains_ips", "Subdomain discovery"),
+    ("table2_reverse_dns", "Reverse DNS"),
+    ("table2_nmap_results", "Port scan"),
+    ("findings", "Findings"),
+    ("shared_ips", "Shared IPs"),
+    ("wildcard_matches", "Wildcard DNS matches"),
+]
+
+
 def create_excel_consolidated(out_dir):
     """Creates a consolidated Excel file with tabs for each CSV/JSON.
 
@@ -1021,7 +1033,7 @@ def create_excel_consolidated(out_dir):
             # Ensure uniqueness
             base = name
             counter = 2
-            while name in used or not name:
+            while name.lower() in {other.lower() for other in used} or not name:
                 suffix = f" ({counter})"
                 max_base = 31 - len(suffix)
                 name = (base[:max_base] if max_base > 0 else base) + suffix
@@ -1031,6 +1043,15 @@ def create_excel_consolidated(out_dir):
 
         names_sheets_used = set()
         names_logical_added = set()
+        pending_sheets = []  # (position, name, DataFrame): written in workbook order at the end
+
+        def sheet_position_and_name(file_path):
+            """Position and name of the sheet for a file: by what it contains, or by its file name if unknown."""
+            stem = re.sub(r"_\d{2}-\d{2}-\d{4}_\d{2}[:\-]\d{2}", "", os.path.splitext(os.path.basename(file_path))[0])
+            for position, (suffix, sheet_name) in enumerate(EXCEL_SHEETS):
+                if stem.endswith("_" + suffix):
+                    return position, sheet_name
+            return len(EXCEL_SHEETS), os.path.basename(file_path)
 
         with pd.ExcelWriter(excel_path, engine='openpyxl') as writer:
             # process CSVs
@@ -1049,9 +1070,8 @@ def create_excel_consolidated(out_dir):
                             df = df.drop(columns=['target_original'])
                         except Exception:
                             pass
-                    sheet_name_var = sanitize_name_sheet(os.path.basename(csv_path), names_sheets_used)
-                    df.to_excel(writer, sheet_name=sheet_name_var, index=False)
-                    tabs_created += 1
+                    position, sheet_name = sheet_position_and_name(csv_path)
+                    pending_sheets.append((position, sheet_name, df))
                     names_logical_added.add(base_logic)
                 except Exception:
                     continue
@@ -1072,13 +1092,17 @@ def create_excel_consolidated(out_dir):
                                 df = df.drop(columns=['target_original'])
                             except Exception:
                                 pass
-                        sheet_name_var = sanitize_name_sheet(os.path.basename(json_path), names_sheets_used)
-                        df.to_excel(writer, sheet_name=sheet_name_var, index=False)
-                        tabs_created += 1
+                        position, sheet_name = sheet_position_and_name(json_path)
+                        pending_sheets.append((position, sheet_name, df))
                         names_logical_added.add(base_logic)
                 except Exception:
                     continue
-        
+
+            # Write the sheets in workbook order (then by name, so the order is the same on every run)
+            for position, sheet_name, df in sorted(pending_sheets, key=lambda item: (item[0], item[1])):
+                df.to_excel(writer, sheet_name=sanitize_name_sheet(sheet_name, names_sheets_used), index=False)
+                tabs_created += 1
+
         return excel_path
     except Exception as e:
         try:

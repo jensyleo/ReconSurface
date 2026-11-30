@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - Result folders in `RESULTS/` are no longer deleted automatically (before, only the 3 most recent were kept)
 - Execution logs keep the last 100 (before, 20), and the program reports when it removes old ones
 - The IP selection happens before the sudo prompt and before the output folder is created
+- The sheets of the consolidated Excel are named for what they contain (`Subdomain discovery`, `Reverse DNS`, `Port scan`, `Findings`, `Shared IPs`, `Wildcard DNS matches`) and always appear in that order. Before they took the file name, cut at 31 characters, in no fixed order, and two of them were both called `table2`. The CSV and JSON file names do not change
 - Security policy moved from `SECURITY.md` into the README, and the shell injection issue in DNS lookups is documented as a known limitation
 
 ### Fixed

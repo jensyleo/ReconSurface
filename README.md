@@ -19,7 +19,7 @@ Current version: v2.8
 - Real-time progress bar with automatic timing calibration across 5 scan phases. The percentage is an estimate: if Nmap prints nothing for 10 minutes, the bar shows `[nmap silent MM:SS]`
 - Robust CONTROL-C handling at any point during execution (sudo prompt, scanning, OSINT queries, menu input)
 - Open and closed ports both included in results and exports. Each row shows the IP it was scanned on, so a domain scanned through several IPs shows which IP each port belongs to
-- Full export to CSV, JSON, XML, and a consolidated Excel workbook
+- Full export to CSV, JSON, XML, and a consolidated Excel workbook. Each sheet is named for what it contains, in this order: `Subdomain discovery`, `Reverse DNS`, `Port scan`, `Findings`, `Shared IPs` and `Wildcard DNS matches` (only the ones the run produced)
 - WHOIS lookup (registrant, creation/expiration dates, name servers, status)
 - SSL certificate validation with expiration alerts (critical <30 days, warning 30-90 days, safe >90 days)
 - HTTP header inspection (protocol, status code, server, security headers)
