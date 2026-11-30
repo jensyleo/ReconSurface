@@ -4291,140 +4291,6 @@ def print_boxed_row(pad, line, text_color, border_color=Colors.BLUE):
     print()
 
 
-def print_shared_ip_table(group_domains, subdomains_per_ip, common_ip):
-    """Prints the table of IPs shared by a group of domains, in the same style as Table 2."""
-    union_ips = list(dict.fromkeys(ip for d in group_domains for ip in subdomains_per_ip[d]))
-    total = len(group_domains)
-    title = "SHARED IP GROUP"
-    cols = [("IP", 18), ("DOMAINS", 10), ("SHARE", 10), ("ROLE", 16)]
-    width_total = sum(w for _, w in cols) + len(cols) - 1
-    pad = " " * max(0, (get_terminal_width() - width_total - 2) // 2)
-
-    print_colored(f"\n{pad}╔{'═' * width_total}╗", Colors.CYAN)
-    print_boxed_row(pad, f"║{title:^{width_total}}║", Colors.BOLD + Colors.WHITE)
-    print_colored(f"{pad}╠{'╦'.join('═' * w for _, w in cols)}╣", Colors.CYAN)
-    print_boxed_row(pad, "║" + "║".join(f"{name:^{w}}" for name, w in cols) + "║", Colors.BOLD + Colors.YELLOW)
-    print_colored(f"{pad}╠{'╬'.join('═' * w for _, w in cols)}╣", Colors.CYAN)
-    for ip in union_ips:
-        count = sum(1 for d in group_domains if ip in subdomains_per_ip[d])
-        share = f"{round(count * 100 / total)}%"
-        is_common = ip == common_ip
-        role = "MOST SHARED" if is_common else "shared"
-        color = Colors.GREEN if is_common else Colors.WHITE
-        cells = [f"{ip:^{cols[0][1]}}", f"{count:^{cols[1][1]}}", f"{share:^{cols[2][1]}}", f"{role:^{cols[3][1]}}"]
-        print_boxed_row(pad, "║" + "║".join(cells) + "║", color)
-    print_colored(f"{pad}╚{'╩'.join('═' * w for _, w in cols)}╝", Colors.CYAN)
-    print_domains_table(group_domains, subdomains_per_ip)
-
-
-DOMAINS_TABLE_FILE_THRESHOLD = 200
-
-
-def build_domains_table_lines(group_domains, subdomains_per_ip):
-    """Lines of the table with every domain of the group and its IPs (no colors)."""
-    domain_width = max(len("DOMAIN"), max(len(d) for d in group_domains)) + 2
-    ips_width = max(len("IPS"), max(len(", ".join(dict.fromkeys(subdomains_per_ip[d]))) for d in group_domains)) + 2
-    num_width = max(len("#"), len(str(len(group_domains)))) + 2
-    width_total = num_width + domain_width + ips_width + 2
-
-    lines = [
-        "╔" + "═" * width_total + "╗",
-        f"║{'DOMAINS OF THE GROUP':^{width_total}}║",
-        f"╠{'═' * num_width}╦{'═' * domain_width}╦{'═' * ips_width}╣",
-        f"║{'#':^{num_width}}║{'DOMAIN':^{domain_width}}║{'IPS':^{ips_width}}║",
-        f"╠{'═' * num_width}╬{'═' * domain_width}╬{'═' * ips_width}╣",
-    ]
-    for index, domain in enumerate(group_domains, start=1):
-        ips = ", ".join(dict.fromkeys(subdomains_per_ip[domain]))
-        lines.append(f"║{index:^{num_width}}║{domain:^{domain_width}}║{ips:^{ips_width}}║")
-    lines.append(f"╚{'═' * num_width}╩{'═' * domain_width}╩{'═' * ips_width}╝")
-    return lines
-
-
-def save_domains_table_file(lines):
-    """Saves the table in RESULTS/ (outside the domain folders, so the pruning does not touch it)."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    base_dir = os.path.join(script_dir, "RESULTS")
-    os.makedirs(base_dir, exist_ok=True)
-    stamp = datetime.datetime.now().strftime("%d-%m-%Y_%H-%M-%S")
-    file_path = os.path.join(base_dir, f"shared_ip_domains_{stamp}.txt")
-    with open(file_path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
-    return file_path
-
-
-def print_domains_table(group_domains, subdomains_per_ip):
-    """Prints every domain of the group with its IPs, in the same style as Table 2.
-
-    For large groups (DOMAINS_TABLE_FILE_THRESHOLD or more) the table is saved to a
-    file in RESULTS/ and its path is shown instead of printing every row.
-    """
-    lines = build_domains_table_lines(group_domains, subdomains_per_ip)
-    width_total = len(lines[1]) - 2
-    pad = " " * max(0, (get_terminal_width() - width_total - 2) // 2)
-
-    if len(group_domains) >= DOMAINS_TABLE_FILE_THRESHOLD:
-        file_path = save_domains_table_file(lines)
-        print_colored(f"\n[+] {len(group_domains)} domains: the full table was saved to:", Colors.GREEN)
-        print_colored(f"    {file_path}", Colors.WHITE)
-        return
-
-    print_colored(f"\n{pad}{lines[0]}", Colors.CYAN)
-    print_boxed_row(pad, lines[1], Colors.BOLD + Colors.WHITE)
-    print_colored(f"{pad}{lines[2]}", Colors.CYAN)
-    print_boxed_row(pad, lines[3], Colors.BOLD + Colors.YELLOW)
-    print_colored(f"{pad}{lines[4]}", Colors.CYAN)
-    for row in lines[5:-1]:
-        print_boxed_row(pad, row, Colors.WHITE)
-    print_colored(f"{pad}{lines[-1]}", Colors.CYAN)
-
-
-def select_ip_scope_interactive(group_domains, subdomains_per_ip):
-    """Submenu to choose which IPs are scanned for a group of domains that share IPs.
-
-    Options:
-        1. Scan only the most shared IP of the group
-        2. Scan all the IPs of the group
-
-    Returns:
-        str: 'common' or 'all'.
-        None: if the user cancels with CONTROL-C.
-    """
-    union_ips = list(dict.fromkeys(ip for d in group_domains for ip in subdomains_per_ip[d]))
-    common_ip = most_shared_ip(group_domains, subdomains_per_ip)
-
-    print_shared_ip_table(group_domains, subdomains_per_ip, common_ip)
-    print_colored("\n[i] In most cases scanning one IP is enough, so option 1 is recommended.", Colors.YELLOW)
-
-    terminal_width = get_terminal_width()
-    menu_width = 52
-    margin = (terminal_width - menu_width) // 2
-
-    print(f"\n{RGB_GREEN}{' ' * margin}╔{'═' * menu_width}╗{RESET_COLOR}")
-    print(f"{RGB_GREEN}{' ' * margin}║{RGB_BLUE}{'IPS TO SCAN':^52}{RGB_GREEN}║{RESET_COLOR}")
-    print(f"{RGB_GREEN}{' ' * margin}╠{'═' * menu_width}╣{RESET_COLOR}")
-    print(f"{RGB_GREEN}{' ' * margin}║ {RGB_YELLOW}[1]{RGB_BLUE} 🎯 {Colors.WHITE}{pad_menu_line(f'Only the common IP ({common_ip})', menu_width - 8)}{RGB_GREEN}║{RESET_COLOR}")
-    print(f"{RGB_GREEN}{' ' * margin}║ {RGB_YELLOW}[2]{RGB_BLUE} 🌐 {Colors.WHITE}{pad_menu_line(f'All the IPs of the group ({len(union_ips)})', menu_width - 8)}{RGB_GREEN}║{RESET_COLOR}")
-    print(f"{RGB_GREEN}{' ' * margin}╚{'═' * menu_width}╝{RESET_COLOR}")
-
-    import signal
-    _handler_previo = signal.signal(signal.SIGINT, signal.default_int_handler)
-    try:
-        while True:
-            try:
-                option_ip = input(f"\n{RGB_BLUE}[?] {Colors.WHITE}Select an option {RGB_YELLOW}(1-2){Colors.WHITE}: ").strip()
-                if option_ip == "1":
-                    return 'common'
-                elif option_ip == "2":
-                    return 'all'
-                print_colored(f"[-] Enter 1 or 2", Colors.RED)
-            except KeyboardInterrupt:
-                print_colored(f"\n[*] Scan cancelled for the user", Colors.RED)
-                return None
-    finally:
-        signal.signal(signal.SIGINT, _handler_previo)
-
-
 def announce_partial_scan(subdomains_per_ip, selected_ips):
     """Tells the user which domains have several IPs of which only some are scanned.
 
@@ -4440,31 +4306,29 @@ def announce_partial_scan(subdomains_per_ip, selected_ips):
             partial.append((domain, scanned, not_scanned))
     if not partial:
         return
-    print_colored(f"\n[i] {len(partial)} domain(s) have several IPs and only some are scanned (each IP is scanned once):", Colors.YELLOW)
+    print_colored(f"\n[i] {len(partial)} domain(s) have several IPs: only one IP per domain is scanned:", Colors.YELLOW)
     for domain, scanned, not_scanned in partial[:3]:
         print_colored(f"    {domain}: scanning {', '.join(scanned)} | not scanned: {', '.join(not_scanned)}", Colors.WHITE)
     if len(partial) > 3:
         print_colored(f"    ... and {len(partial) - 3} more", Colors.WHITE)
-    print_colored("    The IPs that are not scanned stay listed in Table 1 and in the all_ips column of the results.", Colors.YELLOW)
+    print_colored("    All the IPs stay listed in Table 1 and in the all_ips column of the results (CSV, JSON and Excel).", Colors.YELLOW)
 
 
 def choose_scan_targets(subdomains_per_ip):
-    """Asks which IPs to scan for each domain (one question per group of domains that share IPs).
+    """Picks the IP to scan for each domain: one per domain, no question asked.
+
+    Domains that share IPs are grouped and get the IP most of them use, so each IP is scanned once.
+    The user is told which IPs are scanned and which are not; all of them stay in the reports.
 
     Returns:
         dict: {domain: [ip, ...]} with the IPs selected for each domain.
-        None: if the user cancels with CONTROL-C.
     """
     selected_ips = {domain: list(dict.fromkeys(ips)) or [domain] for domain, ips in subdomains_per_ip.items()}
     for group_domains in group_domains_by_shared_ips(subdomains_per_ip):
-        choice = select_ip_scope_interactive(group_domains, subdomains_per_ip)
-        if choice is None:
-            return None
-        if choice == 'common':
-            common_ip = most_shared_ip(group_domains, subdomains_per_ip)
-            for domain in group_domains:
-                ips = selected_ips[domain]
-                selected_ips[domain] = [common_ip] if common_ip in ips else ips[:1]
+        common_ip = most_shared_ip(group_domains, subdomains_per_ip)
+        for domain in group_domains:
+            ips = selected_ips[domain]
+            selected_ips[domain] = [common_ip] if common_ip in ips else ips[:1]
     announce_partial_scan(subdomains_per_ip, selected_ips)
     return selected_ips
 
@@ -5132,8 +4996,6 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
 
     # Choose the IPs to scan before sudo and before creating any output folder
     selected_ips = choose_scan_targets(scan_map)
-    if selected_ips is None:
-        return "abort"  # User cancelled the IP selection
     announce_ipv6_targets(selected_ips)
 
     # request password of sudo with 3 attempts (CONTROL-C during getpass: returns to the menu)
@@ -5234,11 +5096,11 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
     # Run scan of ports with nmap and live progress (saving raw)
     results_nmap = run_scan_ports(selected_ips, sudo_password, ports_scan, out_dir)
 
-    # Domains with several IPs keep the complete list (the IPs that were not scanned are not in the table)
+    # Every domain keeps the complete list of its IPs in the reports, scanned or not
     for row in results_nmap:
         if not row.get('all_ips'):
             known_ips = [ip for ip in dict.fromkeys(subdomains_per_ip.get(row['target_original'], [])) if is_ip_valid(ip)]
-            if len(known_ips) > 1:
+            if known_ips:
                 row['all_ips'] = "; ".join(known_ips)
 
     # The CDN domains the user chose not to scan still appear in the results table
@@ -5610,8 +5472,9 @@ def analyze_url_site_with_ports(domain):
 
     print_colored(f"✅ Domain/URL {domain} verified and exists", Colors.GREEN)
 
-    # Map min: a unique target
-    subdomains_per_ip = {domain: [domain]}
+    # Map min: a unique target. A name that resolves to several IPs is scanned through one of them
+    # (the first, in a stable order) so the program can say which; all of them stay in the reports.
+    subdomains_per_ip = {domain: resolve_ips_a_aaaa(domain) or [domain]}
 
     # Submenu of selection of ports (equal that the option 2)
     ports_scan = select_ports_interactive()

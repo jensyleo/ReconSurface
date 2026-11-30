@@ -101,11 +101,13 @@ Port scan submenu (options 2 and 3):
 
 ### How IPs are scanned
 
-Every domain found is scanned. The program groups them by IP so that no IP is scanned twice, and asks for a decision only when it matters:
+Every domain found is scanned. The program groups them by IP so that no IP is scanned twice, and it never asks which IP to use:
 
-- **Domains that share an IP:** each IP is scanned once and its results are shown for every domain that uses it. A table shows the shared IPs and the domains of the group (groups of 200 domains or more are saved to a file in `RESULTS/` instead of being printed).
-- **A domain with several IPs:** in most cases scanning one IP is enough, so option 1 of the submenu is recommended: *only the most shared IP*. Option 2 scans *all the IPs of the group* and is rarely worth the time. The menu is asked once per group, not once per domain.
-- **When some IPs are not scanned,** the program says so during the run, shows `(+N)` next to the IP in the results table (N more IPs of that domain are not in the table), and prints a note under it. The complete list stays in Table 1 and in the `all_ips` column of the CSV, JSON and consolidated Excel.
+- **Domains that share an IP:** each IP is scanned once and its results are shown for every domain that uses it. The shared IPs, with the names that use each one, are listed in the Findings table and its export.
+- **A domain with several IPs:** only one IP is scanned, the one most domains share (the first one if none is shared). In most cases that is enough, and scanning all of them rarely adds anything.
+- **The program says so during the run:** it prints which IPs are scanned and which are not for each of those domains, shows `(+N)` next to the IP in the results table (N more IPs of that domain are not in the table), and prints a note under it.
+- **All the IPs stay in the reports,** scanned or not: Table 1 lists them, and the `all_ips` column of the CSV, JSON and consolidated Excel has the complete list of every domain.
+- **Option 3** works the same way: a name that resolves to several IPs is scanned through its first IP, and the others are reported.
 - **Domains behind a CDN** are reported as a finding and the program asks whether to skip them before scanning (see CDN detection above). Skipped domains appear as `Not scanned` / `Shared IP CDN`, with their first IP in red and `(+N)` for the rest.
 - IPs are listed IPv4 first, in a stable order. IPv6 addresses are scanned with Nmap `-6`: the program announces them first, and skips them if this machine has no IPv6 connectivity.
 

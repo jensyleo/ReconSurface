@@ -5,27 +5,22 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- IP selection menu, asked once per group of domains that share IPs: scan only the most shared IP or all IPs of the group
-- Colored table of the shared IPs of a group, with the share of domains per IP
 - CDN detection (CloudFront, Cloudflare, Akamai, Fastly and others) by CNAME, reverse DNS, Cloudflare's published ranges or HTTP response headers (`cf-ray`, `x-amz-cf-id`...), reported as a finding. The headers catch CDNs that DNS cannot reveal, such as Cloudflare in front of hosting IPs outside its published ranges. Before a port scan the program asks whether to skip the CDN domains (recommended) or scan them anyway. Skipped domains appear in the results table as `Not scanned` / `Shared IP CDN`, with their IP in red
 - Findings: wildcard DNS, CDN providers and IPs shared by several names are reported in a Findings table and exported (`*_findings.csv/json`, `*_wildcard_matches.csv/json`, Excel sheets)
 - Wildcard DNS detection: random names are resolved before the scan. Brute-force and pattern matches that only resolve through the wildcard are set apart from Table 1 and reported as findings, never deleted. Names confirmed by OSINT stay in the table
 - Warning `[nmap silent MM:SS]` in the progress bar when Nmap prints nothing for 10 minutes
 - IPv6 scanning: IPv6 addresses are scanned with Nmap `-6`. The program announces them before scanning and skips them, with a notice, if the machine has no IPv6 connectivity
-- Full table of the group's domains; groups of 200 or more domains are saved to `RESULTS/` and the file path is shown
 
 ### Changed
 - Each unique IP is scanned once; its results are copied to every domain that resolves to it
+- Domains with several IPs are scanned through one IP, with no question: the program picks the IP most of them share and says which IPs are scanned and which are not. All of them stay in the `all_ips` column of `*_table2_nmap_results.csv/json` and the consolidated Excel, filled for every domain
+- Option 3 scans a name that resolves to several IPs through its first IP (stable order), instead of letting Nmap pick one, so the program can say which IP was scanned
 - When a domain has several IPs and only some are scanned, the program says so during the run, shows `(+N)` next to its IP in the results table with a note under it, and keeps the complete list in a new `all_ips` column of `*_table2_nmap_results.csv/json` and the consolidated Excel. This also covers CDN domains that were not scanned
-- The IP menu recommends scanning one IP, and the README has a section explaining how IPs are scanned
 - Rows without port data (no detection, or CDN domains that were not scanned) show their IP in red instead of a dash, one row per scanned IP. The PORT column is wide enough for `Without DETECTION`
 - The port results table and `*_table2_nmap_results.csv/json` have an `ip` column. Rows are ordered by domain, IP and port, and the domain and the IP are shown once per group, so ports repeated across the IPs of one domain are no longer ambiguous
-- Shared-IP tables use the same colors as the port results table: blue borders, colored text
 - Result folders in `RESULTS/` are no longer deleted automatically (before, only the 3 most recent were kept)
 - Execution logs keep the last 100 (before, 20), and the program reports when it removes old ones
 - The IP selection happens before the sudo prompt and before the output folder is created
-
-### Changed
 - Security policy moved from `SECURITY.md` into the README, and the shell injection issue in DNS lookups is documented as a known limitation
 
 ### Fixed
@@ -38,8 +33,8 @@ All notable changes to this project will be documented in this file.
 - Shell injection in DNS lookups: `dig` and `nslookup` now run with argument lists instead of `shell=True`, so names from DNS responses cannot run commands
 - Frozen timer during an Nmap scan: when Nmap sat at 95% for 90 seconds, the stuck-progress watchdog marked the port scan as completed and the progress thread exited for good. The thread now only ends when the scan ends, and an unexpected error in one iteration no longer stops it
 - CONTROL-C during an Nmap scan hung the program: the logger lock was not reentrant, so the signal handler blocked trying to take it again. The lock is now an `RLock`
-- CONTROL-C did not work in the IP menu and other inputs: the global handler exited the program. Inputs now raise `KeyboardInterrupt` and return to the menu
-- A cancelled IP selection now returns to the main menu without creating a folder
+- CONTROL-C did not work in menus and prompts: the global handler exited the program. Inputs now raise `KeyboardInterrupt` and return to the menu
+- Cancelling the CDN question returns to the main menu without creating a result folder
 
 ## [2.8] - 2025-07-16
 
