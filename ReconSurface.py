@@ -4394,6 +4394,7 @@ def select_ip_scope_interactive(group_domains, subdomains_per_ip):
     common_ip = most_shared_ip(group_domains, subdomains_per_ip)
 
     print_shared_ip_table(group_domains, subdomains_per_ip, common_ip)
+    print_colored("\n[i] In most cases scanning one IP is enough, so option 1 is recommended.", Colors.YELLOW)
 
     terminal_width = get_terminal_width()
     menu_width = 52
@@ -4424,6 +4425,29 @@ def select_ip_scope_interactive(group_domains, subdomains_per_ip):
         signal.signal(signal.SIGINT, _handler_previo)
 
 
+def announce_partial_scan(subdomains_per_ip, selected_ips):
+    """Tells the user which domains have several IPs of which only some are scanned.
+
+    Scanning one IP per domain is the usual choice: the others are not lost, they stay listed in
+    Table 1 and in the all_ips column of the results.
+    """
+    partial = []
+    for domain, ips in subdomains_per_ip.items():
+        all_ips = [ip for ip in dict.fromkeys(ips) if is_ip_valid(ip)]
+        scanned = selected_ips.get(domain, [])
+        not_scanned = [ip for ip in all_ips if ip not in scanned]
+        if not_scanned:
+            partial.append((domain, scanned, not_scanned))
+    if not partial:
+        return
+    print_colored(f"\n[i] {len(partial)} domain(s) have several IPs and only some are scanned (each IP is scanned once):", Colors.YELLOW)
+    for domain, scanned, not_scanned in partial[:3]:
+        print_colored(f"    {domain}: scanning {', '.join(scanned)} | not scanned: {', '.join(not_scanned)}", Colors.WHITE)
+    if len(partial) > 3:
+        print_colored(f"    ... and {len(partial) - 3} more", Colors.WHITE)
+    print_colored("    The IPs that are not scanned stay listed in Table 1 and in the all_ips column of the results.", Colors.YELLOW)
+
+
 def choose_scan_targets(subdomains_per_ip):
     """Asks which IPs to scan for each domain (one question per group of domains that share IPs).
 
@@ -4441,6 +4465,7 @@ def choose_scan_targets(subdomains_per_ip):
             for domain in group_domains:
                 ips = selected_ips[domain]
                 selected_ips[domain] = [common_ip] if common_ip in ips else ips[:1]
+    announce_partial_scan(subdomains_per_ip, selected_ips)
     return selected_ips
 
 
@@ -4554,6 +4579,8 @@ def sort_scan_rows(results, domain_base=None):
     for row in ordered:
         row = dict(row)
         row['target'] = row['target_original'] if row['target_original'] != previous else ''
+        if row['target'] == '':
+            row['all_ips'] = ''  # the full IP list goes on the first row of each domain only
         previous = row['target_original']
         labeled.append(row)
     return labeled
@@ -4574,9 +4601,14 @@ def print_table_nmap(results, domain_base=None):
         name = row['target_original']
         return f"{name} (MAIN)" if domain_base and name == domain_base else name
 
+    shown_ips = {}
+    for r in rows:
+        shown_ips.setdefault(r['target_original'], set()).add(r.get('ip') or "")
+
     def extra_ips(row):
-        """How many more IPs the domain has than the one shown (CDN rows keep the full list in all_ips)."""
-        return max(0, len([ip for ip in (row.get('all_ips') or "").split("; ") if ip]) - 1)
+        """How many IPs of the domain (all_ips) have no row in the table: not scanned, or CDN edge servers."""
+        listed = [ip for ip in (row.get('all_ips') or "").split("; ") if ip]
+        return len([ip for ip in listed if ip not in shown_ips.get(row['target_original'], set())])
 
     def ip_text(row):
         ip = row.get('ip') or "-"
@@ -4592,7 +4624,7 @@ def print_table_nmap(results, domain_base=None):
     width6 = max(len(columns[5]), max((len(r.get('status', 'open')) for r in rows), default=0))
 
     width1 = max(22, min(width1 + 2, 60))
-    width2 = max(17, min(width2 + 2, 41))
+    width2 = max(17, min(width2 + 2, 50))  # a full IPv6 address (39) plus ' (+999)'
     width3 = max(8, min(width3 + 2, 19))  # wide enough for 'Without DETECTION'
     width4 = max(10, min(width4 + 2, 25))
     width5 = max(15, min(width5 + 2, 40))
@@ -4679,7 +4711,7 @@ def print_table_nmap(results, domain_base=None):
     # The table shows one IP for CDN domains: say so, and where the rest are
     if any(extra_ips(r) for r in rows):
         print(pad, end="")
-        print_colored("(+N) = the domain has N more IPs (CDN edge servers) that are not listed here.", Colors.YELLOW)
+        print_colored("(+N) = the domain has N more IPs that are not in this table (not scanned, or CDN edge servers).", Colors.YELLOW)
         print(pad, end="")
         print_colored("The full list is in the all_ips column of the consolidated Excel and CSV.", Colors.YELLOW)
 
@@ -5201,6 +5233,13 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
 
     # Run scan of ports with nmap and live progress (saving raw)
     results_nmap = run_scan_ports(selected_ips, sudo_password, ports_scan, out_dir)
+
+    # Domains with several IPs keep the complete list (the IPs that were not scanned are not in the table)
+    for row in results_nmap:
+        if not row.get('all_ips'):
+            known_ips = [ip for ip in dict.fromkeys(subdomains_per_ip.get(row['target_original'], [])) if is_ip_valid(ip)]
+            if len(known_ips) > 1:
+                row['all_ips'] = "; ".join(known_ips)
 
     # The CDN domains the user chose not to scan still appear in the results table
     for cdn_name, cdn_provider in cdn_skipped.items():

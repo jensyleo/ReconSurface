@@ -16,7 +16,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Each unique IP is scanned once; its results are copied to every domain that resolves to it
-- CDN domains that were not scanned show one IP in the results table, with `(+N)` for the N more they have and a note under the table. The complete list goes to a new `all_ips` column in `*_table2_nmap_results.csv/json` and the consolidated Excel
+- When a domain has several IPs and only some are scanned, the program says so during the run, shows `(+N)` next to its IP in the results table with a note under it, and keeps the complete list in a new `all_ips` column of `*_table2_nmap_results.csv/json` and the consolidated Excel. This also covers CDN domains that were not scanned
+- The IP menu recommends scanning one IP, and the README has a section explaining how IPs are scanned
 - Rows without port data (no detection, or CDN domains that were not scanned) show their IP in red instead of a dash, one row per scanned IP. The PORT column is wide enough for `Without DETECTION`
 - The port results table and `*_table2_nmap_results.csv/json` have an `ip` column. Rows are ordered by domain, IP and port, and the domain and the IP are shown once per group, so ports repeated across the IPs of one domain are no longer ambiguous
 - Shared-IP tables use the same colors as the port results table: blue borders, colored text
