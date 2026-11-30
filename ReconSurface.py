@@ -2160,7 +2160,7 @@ def apply_cdn_gate(domain, subdomains_per_ip):
     return {name: info['provider'] for name, info in cdn_names.items()}, scan_map
 
 
-_findings_state = {'domain': None, 'findings': [], 'wildcard_matches': [], 'cdn': None}
+_findings_state = {'domain': None, 'findings': [], 'wildcard_matches': [], 'cdn': None, 'shared': []}
 
 
 def build_findings(domain, subdomains_per_ip, wildcard_ips, wildcard_matches, cdn=None):
@@ -2193,6 +2193,7 @@ def build_findings(domain, subdomains_per_ip, wildcard_ips, wildcard_matches, cd
             names_per_ip.setdefault(ip, []).append(name)
     shared = sorted(((ip, names) for ip, names in names_per_ip.items() if len(names) >= 2),
                     key=lambda item: (-len(item[1]), item[0]))
+    shared_rows = [{'ip': ip, 'domain': name, 'domains_on_ip': len(names)} for ip, names in shared for name in names]
     for ip, names in shared:
         more = f" (+{len(names) - 3} more)" if len(names) > 3 else ""
         findings.append({
@@ -2214,7 +2215,7 @@ def build_findings(domain, subdomains_per_ip, wildcard_ips, wildcard_matches, cd
             'names': '; '.join(names),
         })
 
-    _findings_state.update(domain=domain, findings=findings, wildcard_matches=list(wildcard_matches), cdn=cdn or {})
+    _findings_state.update(domain=domain, findings=findings, wildcard_matches=list(wildcard_matches), cdn=cdn or {}, shared=shared_rows)
     return findings
 
 
@@ -2254,9 +2255,14 @@ def print_findings_table(findings):
     print_colored(f"{pad}╚{'═' * num_width}╩{'═' * type_width}╩{'═' * target_width}╩{'═' * detail_width}╝", Colors.CYAN)
 
 
-def save_findings(out_dir, base_tag, domain):
-    """Saves the findings of the last subdomain detection of this domain, and the names that only
-    resolve through a wildcard, next to the other exports. The Excel export turns each CSV into a sheet."""
+def save_findings(out_dir, base_tag, domain, scanned_ips=None):
+    """Saves the findings of the last subdomain detection of this domain, the names that only resolve
+    through a wildcard and the IPs shared by several names, next to the other exports. The Excel export
+    turns each CSV into a sheet.
+
+    scanned_ips ({domain: [ip, ...]}, optional): when given, the shared IPs file says which IP of each
+    domain was actually scanned.
+    """
     if _findings_state['domain'] != domain:
         return
     findings = _findings_state['findings']
@@ -2264,6 +2270,16 @@ def save_findings(out_dir, base_tag, domain):
         save_csv(os.path.join(out_dir, f"{base_tag}_findings.csv"), ["type", "target", "detail", "names"], findings)
         save_json(os.path.join(out_dir, f"{base_tag}_findings.json"), findings)
         print_colored(f"[+] {len(findings)} findings saved in the output folder", Colors.GREEN)
+    shared = _findings_state.get('shared') or []
+    if shared:
+        headers = ["ip", "domain", "domains_on_ip"]
+        rows = [dict(row) for row in shared]
+        if scanned_ips is not None:
+            headers.append("scanned")
+            for row in rows:
+                row['scanned'] = "yes" if row['ip'] in scanned_ips.get(row['domain'], []) else "no"
+        save_csv(os.path.join(out_dir, f"{base_tag}_shared_ips.csv"), headers, rows)
+        save_json(os.path.join(out_dir, f"{base_tag}_shared_ips.json"), rows)
     matches = _findings_state['wildcard_matches']
     if matches:
         rows = [{'subdomain': match['subdomain'], 'ips': ', '.join(match['ips'])} for match in matches]
@@ -2295,7 +2311,7 @@ def detect_subdomains(domain, show_details=True, show_table2=True, show_summary=
 
     # Wildcard DNS: every name resolves, so guesses that only resolve through it are no evidence of a real host.
     # They are not deleted: they are set apart from Table 1 and reported as findings.
-    _findings_state.update(domain=None, findings=[], wildcard_matches=[], cdn=None)
+    _findings_state.update(domain=None, findings=[], wildcard_matches=[], cdn=None, shared=[])
     wildcard_ips = detect_wildcard_ips(domain)
     wildcard_matches = []
     if wildcard_ips:
@@ -4311,7 +4327,7 @@ def announce_partial_scan(subdomains_per_ip, selected_ips):
         print_colored(f"    {domain}: scanning {', '.join(scanned)} | not scanned: {', '.join(not_scanned)}", Colors.WHITE)
     if len(partial) > 3:
         print_colored(f"    ... and {len(partial) - 3} more", Colors.WHITE)
-    print_colored("    All the IPs stay listed in Table 1 and in the all_ips column of the results (CSV, JSON and Excel).", Colors.YELLOW)
+    print_colored("    All the IPs stay listed in the reports: the all_ips column of the results (CSV, JSON and Excel).", Colors.YELLOW)
 
 
 def choose_scan_targets(subdomains_per_ip):
@@ -5126,7 +5142,7 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
     headers_t2 = ["target", "ip", "port", "service", "version", "status", "all_ips"]
     save_csv(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.csv"), headers_t2, results_nmap)
     save_json(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.json"), results_nmap)
-    save_findings(out_dir, base_tag, domain)
+    save_findings(out_dir, base_tag, domain, selected_ips)
 
     # --- Folder Consolidated ---
     # Content: CSV, JSON, *_consolidated.xml, *_consolidated.xlsx
