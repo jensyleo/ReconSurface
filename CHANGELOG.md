@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Each unique IP is scanned once; its results are copied to every domain that resolves to it
+- CDN domains that were not scanned show one IP in the results table, with `(+N)` for the N more they have and a note under the table. The complete list goes to a new `all_ips` column in `*_table2_nmap_results.csv/json` and the consolidated Excel
 - Rows without port data (no detection, or CDN domains that were not scanned) show their IP in red instead of a dash, one row per scanned IP. The PORT column is wide enough for `Without DETECTION`
 - The port results table and `*_table2_nmap_results.csv/json` have an `ip` column. Rows are ordered by domain, IP and port, and the domain and the IP are shown once per group, so ports repeated across the IPs of one domain are no longer ambiguous
 - Shared-IP tables use the same colors as the port results table: blue borders, colored text
@@ -27,6 +28,7 @@ All notable changes to this project will be documented in this file.
 - Security policy moved from `SECURITY.md` into the README, and the shell injection issue in DNS lookups is documented as a known limitation
 
 ### Fixed
+- The consolidated Excel lost the text `N/A` (for example in the `status` column), because pandas read it as a missing value. It is kept now
 - Table borders: the cyan tables (subdomains, reverse DNS, port results, shared IPs, findings and CDN) used loose lines on top and bottom, so they did not meet the column bars. They now draw proper corners and junctions, like the menus. The "Without results" row of the port table was also two columns shorter than the table
 - Real subdomains were silently missed under load: a DNS query that timed out was counted as "the name does not exist", and an empty answer as "no addresses". A failed query is now retried (up to 3 passes), and only a real NXDOMAIN counts as absent
 - CDN edge IPs were reported as "Shared IP" findings. They are shared by design and are no longer listed there

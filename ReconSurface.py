@@ -1041,7 +1041,8 @@ def create_excel_consolidated(out_dir):
                     base_logic = re.sub(r"_\d{2}-\d{2}-\d{4}_\d{2}[:\-]\d{2}", "", os.path.splitext(os.path.basename(csv_path))[0])
                     if base_logic in names_logical_added:
                         continue
-                    df = pd.read_csv(csv_path)
+                    # keep_default_na=False: do not turn the text 'N/A' of the status column into an empty cell
+                    df = pd.read_csv(csv_path, keep_default_na=False)
                     # Remover column not useful if exists
                     if 'target_original' in df.columns:
                         try:
@@ -4513,13 +4514,16 @@ def run_scan_ports(selected_ips, sudo_password, ports="-p-", out_dir=None):
                 })
     return results
 
+def _row_ips(name, candidates):
+    """All the IPs of a name: the valid candidates, or the IPs the name resolves to."""
+    valid = [candidate for candidate in dict.fromkeys(candidates) if is_ip_valid(candidate)]
+    return valid or resolve_ips_a_aaaa(name, attempts=1)
+
+
 def _row_ip(name, candidates):
-    """IP to show in a row without port data: the first valid candidate, or the first IP the name resolves to."""
-    for candidate in candidates:
-        if is_ip_valid(candidate):
-            return candidate
-    resolved = resolve_ips_a_aaaa(name, attempts=1)
-    return resolved[0] if resolved else ""
+    """IP to show in a row without port data: the first one."""
+    ips = _row_ips(name, candidates)
+    return ips[0] if ips else ""
 
 
 def sort_scan_rows(results, domain_base=None):
@@ -4570,9 +4574,18 @@ def print_table_nmap(results, domain_base=None):
         name = row['target_original']
         return f"{name} (MAIN)" if domain_base and name == domain_base else name
 
+    def extra_ips(row):
+        """How many more IPs the domain has than the one shown (CDN rows keep the full list in all_ips)."""
+        return max(0, len([ip for ip in (row.get('all_ips') or "").split("; ") if ip]) - 1)
+
+    def ip_text(row):
+        ip = row.get('ip') or "-"
+        extra = extra_ips(row)
+        return f"{ip} (+{extra})" if ip != "-" and extra else ip
+
     # Calculate widths
     width1 = max(len(columns[0]), max((len(target_text(r)) for r in rows), default=0))
-    width2 = max(len(columns[1]), max((len(r.get('ip') or '-') for r in rows), default=0))
+    width2 = max(len(columns[1]), max((len(ip_text(r)) for r in rows), default=0))
     width3 = max(len(columns[2]), max((len(r['port']) for r in rows), default=0))
     width4 = max(len(columns[3]), max((len(r['service']) for r in rows), default=0))
     width5 = max(len(columns[4]), max((len(r.get('version', '')) for r in rows), default=0))
@@ -4635,7 +4648,7 @@ def print_table_nmap(results, domain_base=None):
             color_ip = Colors.RED if r.get('sin_detection', False) else color_other_columns
             cells = [
                 (target_text(r) if first_of_target else "", color_subdomain),
-                ((ip or "-") if first_of_ip else "", color_ip),
+                (ip_text(r) if first_of_ip else "", color_ip),
                 (port_txt, color_other_columns),
                 (service_txt, color_other_columns),
                 (version_txt, color_other_columns),
@@ -4662,6 +4675,13 @@ def print_table_nmap(results, domain_base=None):
                 print(pad, end=""); print_colored(line, Colors.BLUE)
 
     print(pad, end=""); print_colored(border_line("╚", "╩", "╝"), Colors.CYAN)
+
+    # The table shows one IP for CDN domains: say so, and where the rest are
+    if any(extra_ips(r) for r in rows):
+        print(pad, end="")
+        print_colored("(+N) = the domain has N more IPs (CDN edge servers) that are not listed here.", Colors.YELLOW)
+        print(pad, end="")
+        print_colored("The full list is in the all_ips column of the consolidated Excel and CSV.", Colors.YELLOW)
 
 def format_long_text(text, width_max):
     """formats text long for that is adjustment inside from the width specified"""
@@ -5188,6 +5208,7 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
             'target': cdn_name,
             'target_original': cdn_name,
             'ip': _row_ip(cdn_name, subdomains_per_ip.get(cdn_name, [])),
+            'all_ips': "; ".join(_row_ips(cdn_name, subdomains_per_ip.get(cdn_name, []))),
             'port': 'Not scanned',
             'service': 'Shared IP CDN',
             'version': cdn_provider,
@@ -5201,7 +5222,7 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
 
     # export results of nmap a CSV and JSON (including status: open/closed)
     results_nmap = sort_scan_rows(results_nmap, domain)
-    headers_t2 = ["target", "ip", "port", "service", "version", "status"]
+    headers_t2 = ["target", "ip", "port", "service", "version", "status", "all_ips"]
     save_csv(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.csv"), headers_t2, results_nmap)
     save_json(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.json"), results_nmap)
     save_findings(out_dir, base_tag, domain)
