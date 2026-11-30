@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ReconSurface.py - Attack Surface Exploration Tool v2.8
+ReconSurface.py - Attack Surface Exploration Tool v2.9.0
 
 Specialized tool for performing surface reconnaissance of networks and systems.
 Uses system commands for greater efficiency and fewer dependencies.
@@ -77,6 +77,8 @@ import threading
 import datetime
 from io import StringIO
 from urllib.parse import urlparse
+
+VERSION = "2.9.0"  # shown in the menu banner and sent in the User-Agent of the OSINT queries
 
 try:
     from colorama import Fore, Style, init
@@ -1569,7 +1571,7 @@ def _osint_crtsh(domain_lower):
     found = set()
     try:
         url = f"https://crt.sh/?q=%25.{domain_lower}&output=json"
-        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=10, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200:
             data = resp.json()
             for cert in data if isinstance(data, list) else []:
@@ -1586,7 +1588,7 @@ def _osint_threatcrowd(domain_lower):
     found = set()
     try:
         url = f"https://www.threatcrowd.org/searchApi/v2/domain/report/?domain={domain_lower}"
-        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=10, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200:
             data = resp.json()
             for sub in data.get('subdomains', []) or []:
@@ -1606,7 +1608,7 @@ def _osint_rapiddns(domain_lower):
     found = set()
     try:
         url = f"https://rapiddns.io/subdomain/{domain_lower}"
-        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=10, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200:
             pattern = re.compile(r'<td[^>]*>([a-zA-Z0-9][a-zA-Z0-9.-]*\.' + re.escape(domain_lower) + r')</td>', re.I)
             for m in pattern.finditer(resp.text):
@@ -1631,7 +1633,7 @@ def _osint_netcraft(domain_lower):
     found = set()
     try:
         url = f"https://searchdns.netcraft.com/?host={domain_lower}"
-        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=10, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200:
             pattern = re.compile(r'([a-zA-Z0-9][a-zA-Z0-9.-]*\.' + re.escape(domain_lower) + r')', re.I)
             for m in pattern.finditer(resp.text):
@@ -1649,7 +1651,7 @@ def _osint_certspotter(domain_lower):
     found = set()
     try:
         url = f"https://api.certspotter.com/v1/issuances?domain={domain_lower}&include_subdomains=true&expand=dns_names"
-        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=10, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200:
             data = resp.json()
             for iss in data if isinstance(data, list) else []:
@@ -1664,7 +1666,7 @@ def _osint_hackertarget(domain_lower):
     found = set()
     try:
         url = f"https://api.hackertarget.com/hostsearch/?q={domain_lower}"
-        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=10, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200 and resp.text.strip():
             text = resp.text.strip().lower()
             if 'error' not in text and 'limit' not in text and 'exceeded' not in text:
@@ -1684,7 +1686,7 @@ def _osint_threatminer(domain_lower):
     found = set()
     try:
         url = f"https://api.threatminer.org/v2/domain.php?q={domain_lower}&rt=5"
-        resp = requests.get(url, timeout=10, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=10, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200:
             data = resp.json()
             for sub in data.get('results', []) or []:
@@ -1704,7 +1706,7 @@ def _osint_thc(domain_lower):
     found = set()
     try:
         url = f"https://ip.thc.org/sb/{domain_lower}?l=100&nocolor=1"
-        resp = requests.get(url, timeout=15, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=15, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200 and resp.text.strip():
             ansi_escape = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
             for line in resp.text.strip().splitlines():
@@ -1725,7 +1727,7 @@ def _osint_subdomaincenter(domain_lower):
     found = set()
     try:
         url = f"https://api.subdomain.center/?domain={domain_lower}"
-        resp = requests.get(url, timeout=15, headers={'User-Agent': 'ReconSurface/2.8'})
+        resp = requests.get(url, timeout=15, headers={'User-Agent': f'ReconSurface/{VERSION}'})
         if resp.status_code == 200:
             data = resp.json()
             for sub in data if isinstance(data, list) else []:
@@ -1915,7 +1917,7 @@ def search_subdomains_osint(domain):
         - All 14 sources are queried concurrently (each hits a different site
           exactly once, so no individual source's rate limit is exceeded).
         - Timeout 10-15s per request; errors individual not stop the flow.
-        - User-Agent: ReconSurface/2.8 (or a browser UA for scraped search engines).
+        - User-Agent: ReconSurface/<VERSION> (or a browser UA for scraped search engines).
 
     See also:
         _extract_subdomains_from_domain(), detect_subdomains()
@@ -5624,7 +5626,7 @@ def menu():
         
         print(f"\n{RGB_GREEN}{' ' * margin}╔{'═' * menu_width}╗{RESET_COLOR}")
         print(f"{RGB_GREEN}{' ' * margin}║{RGB_BLUE}{'RECONSURFACE - ATTACK SURFACE EXPLORATION':^52}{RGB_GREEN}║{RESET_COLOR}")
-        print(f"{RGB_GREEN}{' ' * margin}║{Colors.WHITE}{'Version 2.8':^52}{RGB_GREEN}║{RESET_COLOR}")
+        print(f"{RGB_GREEN}{' ' * margin}║{Colors.WHITE}{'Version ' + VERSION:^52}{RGB_GREEN}║{RESET_COLOR}")
         print(f"{RGB_GREEN}{' ' * margin}╠{'═' * menu_width}╣{RESET_COLOR}")
         print(f"{RGB_GREEN}{' ' * margin}║ {RGB_YELLOW}[1]{RGB_BLUE} 🔍 {Colors.WHITE}{pad_menu_line('Analyze domain', menu_width - 8)}{RGB_GREEN}║{RESET_COLOR}")
         print(f"{RGB_GREEN}{' ' * margin}║ {RGB_YELLOW}[2]{RGB_BLUE} 🔍 {Colors.WHITE}{pad_menu_line('Analyze domain with ports', menu_width - 8)}{RGB_GREEN}║{RESET_COLOR}")

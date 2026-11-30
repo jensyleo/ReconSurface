@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.9.0] - 2026-11-30
 
 ### Added
 - CDN detection (CloudFront, Cloudflare, Akamai, Fastly and others) by CNAME, reverse DNS, Cloudflare's published ranges or HTTP response headers (`cf-ray`, `x-amz-cf-id`...), reported as a finding. The headers catch CDNs that DNS cannot reveal, such as Cloudflare in front of hosting IPs outside its published ranges. Before a port scan the program asks whether to skip the CDN domains (recommended) or scan them anyway. Skipped domains appear in the results table as `Not scanned` / `Shared IP CDN`, with their IP in red
@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - Result folders in `RESULTS/` are no longer deleted automatically (before, only the 3 most recent were kept)
 - Execution logs keep the last 100 (before, 20), and the program reports when it removes old ones
 - The IP selection happens before the sudo prompt and before the output folder is created
+- The version lives in a single `VERSION` constant that feeds the menu banner and the `User-Agent` of the OSINT queries (before it was written by hand in nine places and the banner still said 2.8)
 - The sheets of the consolidated Excel are named for what they contain (`Subdomain discovery`, `Reverse DNS`, `Port scan`, `Findings`, `Shared IPs`, `Wildcard DNS matches`) and always appear in that order. Before they took the file name, cut at 31 characters, in no fixed order, and two of them were both called `table2`. The CSV and JSON file names do not change
 - Security policy moved from `SECURITY.md` into the README, and the shell injection issue in DNS lookups is documented as a known limitation
 
