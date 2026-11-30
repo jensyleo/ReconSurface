@@ -39,7 +39,7 @@ All notable changes to this project will be documented in this file.
 - CONTROL-C did not work in menus and prompts: the global handler exited the program. Inputs now raise `KeyboardInterrupt` and return to the menu
 - Cancelling the CDN question returns to the main menu without creating a result folder
 
-## [2.8] - 2025-07-16
+## [2.8] - 2026-07-16
 
 ### Added
 - Parallelized OSINT source queries: all 14 sources now run concurrently instead of sequentially, reducing discovery phase from ~40-60s to ~10-20s
@@ -70,7 +70,7 @@ All notable changes to this project will be documented in this file.
 - Added countable output for all OSINT sources: "X subdomains found" format instead of generic "subdomains found"
 - Renamed parameter `list` to `values` in `_calculate_average_dynamic()` to avoid shadowing Python builtin
 
-## [2.7] - 2025-07-14
+## [2.7] - 2026-07-14
 
 ### Changed
 - Ultra-simplified progress display: removed per-source counters (A:, C:, F:, D:), now shows only `(ports_scanned/total)`
