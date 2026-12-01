@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.10.1] - 2026-11-30
+
+### Changed
+- The notice about domains with several IPs is now a table (domain, scanned IP, number of IPs not scanned) that lists every domain, instead of long wrapped IP lists cut after three domains. The full IP lists stay in the `all_ips` column of the reports
+
 ## [2.10.0] - 2026-11-30
 
 ### Changed

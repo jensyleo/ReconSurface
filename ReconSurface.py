@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ReconSurface.py - Attack Surface Exploration Tool v2.10.0
+ReconSurface.py - Attack Surface Exploration Tool v2.10.1
 
 Specialized tool for performing surface reconnaissance of networks and systems.
 Uses system commands for greater efficiency and fewer dependencies.
@@ -78,7 +78,7 @@ import datetime
 from io import StringIO
 from urllib.parse import urlparse
 
-VERSION = "2.10.0"  # shown in the menu banner and sent in the User-Agent of the OSINT queries
+VERSION = "2.10.1"  # shown in the menu banner and sent in the User-Agent of the OSINT queries
 
 try:
     from colorama import Fore, Style, init
@@ -4349,12 +4349,33 @@ def announce_partial_scan(subdomains_per_ip, selected_ips):
             partial.append((domain, scanned, not_scanned))
     if not partial:
         return
-    print_colored(f"\n[i] {len(partial)} domain(s) have several IPs: only one IP per domain is scanned:", Colors.YELLOW)
-    for domain, scanned, not_scanned in partial[:3]:
-        print_colored(f"    {domain}: scanning {', '.join(scanned)} | not scanned: {', '.join(not_scanned)}", Colors.WHITE)
-    if len(partial) > 3:
-        print_colored(f"    ... and {len(partial) - 3} more", Colors.WHITE)
-    print_colored("    All the IPs stay listed in the reports: the all_ips column of the results (CSV, JSON and Excel).", Colors.YELLOW)
+    print_colored(f"\n[i] {len(partial)} domain(s) have several IPs: only one IP per domain is scanned.", Colors.YELLOW)
+
+    def count_text(ips):
+        v4 = sum(1 for ip in ips if ':' not in ip)
+        v6 = len(ips) - v4
+        kinds = ", ".join(part for part in (f"{v4} IPv4" if v4 else "", f"{v6} IPv6" if v6 else "") if part)
+        return f"{len(ips)} more ({kinds})"
+
+    rows = [(domain, ", ".join(scanned), count_text(not_scanned)) for domain, scanned, not_scanned in partial]
+    headers = ("DOMAIN", "SCANNED IP", "NOT SCANNED")
+    widths = [max(len(headers[k]), *(len(r[k]) for r in rows)) + 2 for k in range(3)]
+    widths[1] = min(widths[1], 44)
+    total = sum(widths) + 2
+    pad = " " * max(0, (get_terminal_width() - total - 2) // 2)
+
+    def cell(text, width):
+        text = text if len(text) <= width - 2 else text[:width - 5] + "..."
+        return f" {text:<{width - 1}}"
+
+    print_colored(f"{pad}╔{'╦'.join('═' * w for w in widths)}╗", Colors.CYAN)
+    print_boxed_row(pad, "║" + "║".join(f"{h:^{w}}" for h, w in zip(headers, widths)) + "║", Colors.BOLD + Colors.YELLOW)
+    print_colored(f"{pad}╠{'╬'.join('═' * w for w in widths)}╣", Colors.CYAN)
+    for domain, scanned_text, rest in rows:
+        line = "║" + cell(domain, widths[0]) + "║" + cell(scanned_text, widths[1]) + "║" + cell(rest, widths[2]) + "║"
+        print_boxed_row(pad, line, Colors.WHITE)
+    print_colored(f"{pad}╚{'╩'.join('═' * w for w in widths)}╝", Colors.CYAN)
+    print_colored("    Every IP stays listed in the reports (column all_ips of the CSV, JSON and Excel).", Colors.YELLOW)
 
 
 def choose_scan_targets(subdomains_per_ip):

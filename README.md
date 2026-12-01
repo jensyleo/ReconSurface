@@ -2,7 +2,7 @@
 
 A lightweight attack-surface reconnaissance tool for domains and hosts, similar in spirit to DNSDumpster.com. It combines DNS analysis, subdomain discovery (brute force + 14 free OSINT sources), WHOIS, SSL certificate checks, HTTP header inspection, and optional Nmap port scanning, with results exported to CSV, JSON, XML, and a consolidated Excel workbook.
 
-Current version: v2.10.0
+Current version: v2.10.1
 
 ## Features
 
