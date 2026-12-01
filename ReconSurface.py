@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ReconSurface.py - Attack Surface Exploration Tool v2.9.0
+ReconSurface.py - Attack Surface Exploration Tool v2.10.0
 
 Specialized tool for performing surface reconnaissance of networks and systems.
 Uses system commands for greater efficiency and fewer dependencies.
@@ -78,7 +78,7 @@ import datetime
 from io import StringIO
 from urllib.parse import urlparse
 
-VERSION = "2.9.0"  # shown in the menu banner and sent in the User-Agent of the OSINT queries
+VERSION = "2.10.0"  # shown in the menu banner and sent in the User-Agent of the OSINT queries
 
 try:
     from colorama import Fore, Style, init
@@ -2115,8 +2115,9 @@ def select_cdn_policy_interactive(cdn_names):
         by_provider.setdefault(info['provider'], []).append(name)
 
     print_colored(f"\n[!] {len(cdn_names)} domain(s) are served through a CDN.", Colors.YELLOW)
-    print_colored("    Their IPs belong to the provider's edge servers, not to the target:", Colors.YELLOW)
-    print_colored("    scanning them means scanning third-party infrastructure.", Colors.YELLOW)
+    print_colored("    Their IPs belong to the provider's edge servers, not to the servers behind them.", Colors.YELLOW)
+    print_colored("    A scan would only report the provider's own ports (80, 443, 8080, 8443...),", Colors.YELLOW)
+    print_colored("    not the target's services, and it may get your IP blocked or disturb a third party.", Colors.YELLOW)
 
     cols = [("PROVIDER", 20), ("DOMAINS", 9), ("EVIDENCE (FIRST DOMAIN)", 52)]
     width_total = sum(w for _, w in cols) + len(cols) - 1
@@ -4767,47 +4768,11 @@ def print_row_table_professional(subdomain, reverse_dns, width_subdomain=40, wid
                     print_colored(f"{line:^{width_reverse_dns}}", color_content, end="")
                     print_colored("║", Colors.BLUE)
 
-def analyze_domain(domain):
-    """Complete function to analyze a domain like DNSDumpster.com
+def export_discovery_tables(out_dir, subdomains_per_ip):
+    """Exports the subdomain discovery tables: subdomains -> IPs and reverse DNS.
 
-    In addition to showing the Option 1 tables on screen, it exports:
-    - table1_subdomains_ips.csv/json
-    - table2_reverse_dns.csv/json
+    Used by option 1 and option 2, so both reports carry the same discovery sheets.
     """
-    print_colored(f"\n{'='*60}", Colors.CYAN)
-    print_colored(f"🔍 ANALYZING DOMAIN: {domain}", Colors.BOLD + Colors.WHITE)
-    print_colored(f"{'='*60}", Colors.CYAN)
-    
-    # Verify dependencies
-    if not verify_dependencies():
-        print_colored("[-] Cannot continue the verifications without the dependencies", Colors.RED)
-        return False
-    
-    # Verify that the domain exists BEFORE doing any test
-    print_colored(f"\n[*] Verifying existence from the domain {domain}...", Colors.BLUE)
-    if not verify_dns_existence(domain):
-        print_colored(f"\n❌ ERROR: Domain {domain} not found", Colors.RED)
-        print_colored(f"💡 Try again with a valid domain", Colors.YELLOW)
-        return False
-    
-    print_colored(f"✅ Domain {domain} verified and exists", Colors.GREEN)
-    print_colored(f"🚀 Starting analysis complete...", Colors.BLUE)
-    
-    # 1. Resolution DNS complete
-    records_dns = get_records_dns_complete(domain)
-    
-    # prepare output folder for exporting tables (same as Option 2)
-    out_dir = create_output_directory(domain)
-    print_colored(f"\n[+] Output folder: {out_dir}", Colors.GREEN)
-
-    # 2. Detection of subdomains: show tables and return map for export
-    subdomains_per_ip = detect_subdomains(
-        domain,
-        show_table2=True,
-        show_summary=False,
-        return_map=True
-    )
-
     # export Table 1: Subdomains → IPs
     session_tag = os.path.basename(out_dir)
     # prefix of files: only domain (without date/hour)
@@ -4818,7 +4783,6 @@ def analyze_domain(domain):
         rows_t1.append({"subdomain": sub, "ips": ips_unique})
     save_csv(os.path.join(out_dir, f"{base_tag}_table1_subdomains_ips.csv"), ["subdomain", "ips"], rows_t1)
     save_json(os.path.join(out_dir, f"{base_tag}_table1_subdomains_ips.json"), rows_t1)
-    save_findings(out_dir, base_tag, domain)
 
     # export Table 2 (Option 1): Reverse DNS for subdomain
     # Deduplicate IPs first: many subdomains share the same IP, and each
@@ -4904,6 +4868,52 @@ def analyze_domain(domain):
         rows_t2_rev.append({"subdomain": sub, "reverse_dns": rdns_join})
     save_csv(os.path.join(out_dir, f"{base_tag}_table2_reverse_dns.csv"), ["subdomain", "reverse_dns"], rows_t2_rev)
     save_json(os.path.join(out_dir, f"{base_tag}_table2_reverse_dns.json"), rows_t2_rev)
+
+def analyze_domain(domain):
+    """Complete function to analyze a domain like DNSDumpster.com
+
+    In addition to showing the Option 1 tables on screen, it exports:
+    - table1_subdomains_ips.csv/json
+    - table2_reverse_dns.csv/json
+    """
+    print_colored(f"\n{'='*60}", Colors.CYAN)
+    print_colored(f"🔍 ANALYZING DOMAIN: {domain}", Colors.BOLD + Colors.WHITE)
+    print_colored(f"{'='*60}", Colors.CYAN)
+    
+    # Verify dependencies
+    if not verify_dependencies():
+        print_colored("[-] Cannot continue the verifications without the dependencies", Colors.RED)
+        return False
+    
+    # Verify that the domain exists BEFORE doing any test
+    print_colored(f"\n[*] Verifying existence from the domain {domain}...", Colors.BLUE)
+    if not verify_dns_existence(domain):
+        print_colored(f"\n❌ ERROR: Domain {domain} not found", Colors.RED)
+        print_colored(f"💡 Try again with a valid domain", Colors.YELLOW)
+        return False
+    
+    print_colored(f"✅ Domain {domain} verified and exists", Colors.GREEN)
+    print_colored(f"🚀 Starting analysis complete...", Colors.BLUE)
+    
+    # 1. Resolution DNS complete
+    records_dns = get_records_dns_complete(domain)
+    
+    # prepare output folder for exporting tables (same as Option 2)
+    out_dir = create_output_directory(domain)
+    print_colored(f"\n[+] Output folder: {out_dir}", Colors.GREEN)
+
+    # 2. Detection of subdomains: show tables and return map for export
+    subdomains_per_ip = detect_subdomains(
+        domain,
+        show_table2=True,
+        show_summary=False,
+        return_map=True
+    )
+
+    export_discovery_tables(out_dir, subdomains_per_ip)
+    session_tag = os.path.basename(out_dir)
+    base_tag = re.sub(r"_\d{2}-\d{2}-\d{4}_\d{2}:\d{2}$", "", session_tag)
+    save_findings(out_dir, base_tag, domain)
 
     # --- Folder Consolidated (same layout as Options 2 and 3) ---
     _build_consolidated_folder(out_dir)
@@ -4996,11 +5006,11 @@ def analyze_domain_with_ports(domain, force_all_ports=False):
             return "abort"  # User cancelled, not a domain error
     
     # From here: logic common of scan of ports + export (includes OSINT of subdomains)
-    result = run_flow_scan_ports(domain, subdomains_per_ip, ports_scan)
+    result = run_flow_scan_ports(domain, subdomains_per_ip, ports_scan, export_discovery=True)
     return result if result else "abort"  # sudo/cancel = abort, not domain_error
 
 
-def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
+def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-", export_discovery=False):
     """Runs all the flow common of scan of ports (sudo, nmap, export and display).
     
     Is function centralizes the logic common of scan of ports that is used both for
@@ -5166,9 +5176,16 @@ def run_flow_scan_ports(domain, subdomains_per_ip, ports_scan="-p-"):
     # export results of nmap a CSV and JSON (including status: open/closed)
     results_nmap = sort_scan_rows(results_nmap, domain)
     headers_t2 = ["target", "ip", "port", "service", "version", "status", "all_ips"]
-    save_csv(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.csv"), headers_t2, results_nmap)
-    save_json(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.json"), results_nmap)
+    # The on-screen table shows each domain and its IP list once per group; the
+    # reports repeat them on every row so they can be filtered and sorted.
+    all_ips_of = {r['target_original']: r['all_ips'] for r in results_nmap if r.get('all_ips')}
+    export_rows = [dict(r, target=r['target_original'], all_ips=all_ips_of.get(r['target_original'], ''))
+                   for r in results_nmap]
+    save_csv(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.csv"), headers_t2, export_rows)
+    save_json(os.path.join(out_dir, f"{base_tag}_table2_nmap_results.json"), export_rows)
     save_findings(out_dir, base_tag, domain, selected_ips)
+    if export_discovery:
+        export_discovery_tables(out_dir, subdomains_per_ip)
 
     # --- Folder Consolidated ---
     # Content: CSV, JSON, *_consolidated.xml, *_consolidated.xlsx

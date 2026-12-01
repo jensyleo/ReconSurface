@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.10.0] - 2026-11-30
+
+### Changed
+- Option 2 also exports the subdomain discovery tables (`*_table1_subdomains_ips` and `*_table2_reverse_dns`), so its Excel has the `Subdomain discovery` and `Reverse DNS` sheets, like option 1
+- `*_table2_nmap_results.csv/json` and the Excel repeat `target` and `all_ips` on every row, so they can be filtered and sorted. The on-screen table still shows them once per group
+- The CDN question explains why those IPs are not scanned by default: the scan would only report the provider's own ports, and it may get your IP blocked or disturb a third party
+
 ## [2.9.0] - 2026-11-30
 
 ### Added

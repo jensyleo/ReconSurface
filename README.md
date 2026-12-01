@@ -2,7 +2,7 @@
 
 A lightweight attack-surface reconnaissance tool for domains and hosts, similar in spirit to DNSDumpster.com. It combines DNS analysis, subdomain discovery (brute force + 14 free OSINT sources), WHOIS, SSL certificate checks, HTTP header inspection, and optional Nmap port scanning, with results exported to CSV, JSON, XML, and a consolidated Excel workbook.
 
-Current version: v2.9.0
+Current version: v2.10.0
 
 ## Features
 
@@ -13,7 +13,7 @@ Current version: v2.9.0
 - Full DNS analysis (A, AAAA, MX, NS, TXT, CNAME, SOA)
 - Subdomain discovery via 200 common brute-force names plus 14 free OSINT sources, queried in parallel
 - Wildcard DNS detection: random names are resolved before the scan. If a wildcard exists, brute-force and pattern matches that only resolve through it are set apart from the subdomain table, but never deleted: they are reported as findings and saved in full. Names confirmed by OSINT always stay in the table
-- CDN detection: domains served through Amazon CloudFront, Cloudflare, Akamai, Fastly and similar (by CNAME, reverse DNS, Cloudflare's published ranges or HTTP response headers) are reported as a finding. Before a port scan, the program asks whether to skip them (recommended) or scan them anyway, because their IPs belong to the provider's edge servers, not to the target. Skipped domains stay in the results table as `Not scanned` / `Shared IP CDN`, with their first IP in red and `(+N)` for the N more they have; the full list goes to the `all_ips` column of the CSV and the consolidated Excel
+- CDN detection: domains served through Amazon CloudFront, Cloudflare, Akamai, Fastly and similar (by CNAME, reverse DNS, Cloudflare's published ranges or HTTP response headers) are reported as a finding. Before a port scan, the program asks whether to skip them (recommended) or scan them anyway, because their IPs belong to the provider's edge servers, not to the servers behind them: a scan would only report the provider's own ports (80, 443, 8080, 8443...), not the target's services, and it may get your IP blocked or disturb a third party. Skipped domains stay in the results table as `Not scanned` / `Shared IP CDN`, with their first IP in red and `(+N)` for the N more they have; the full list goes to the `all_ips` column of the CSV and the consolidated Excel
 - Findings table: wildcard DNS, CDN providers and IPs shared by several names (shared hosting) are reported on screen and exported as `*_findings.csv/json`, plus `*_wildcard_matches.csv/json`, `*_shared_ips.csv/json` and one Excel sheet each
 - Nmap port scanning with 5 modes: single port, range, group, mixed, or all ports (`-p-`)
 - Real-time progress bar with automatic timing calibration across 5 scan phases. The percentage is an estimate: if Nmap prints nothing for 10 minutes, the bar shows `[nmap silent MM:SS]`
@@ -108,7 +108,7 @@ Every domain found is scanned. The program groups them by IP so that no IP is sc
 - **The program says so during the run:** it prints which IPs are scanned and which are not for each of those domains, shows `(+N)` next to the IP in the results table (N more IPs of that domain are not in the table), and prints a note under it.
 - **All the IPs stay in the reports,** scanned or not: the `all_ips` column of the CSV, JSON and consolidated Excel has the complete list of every domain, and `*_shared_ips` has one row per IP and domain for every IP used by two or more domains, with a `scanned` column (yes/no) when a port scan ran. Option 1 also exports Table 1.
 - **Option 3** works the same way: a name that resolves to several IPs is scanned through its first IP, and the others are reported.
-- **Domains behind a CDN** are reported as a finding and the program asks whether to skip them before scanning (see CDN detection above). Skipped domains appear as `Not scanned` / `Shared IP CDN`, with their first IP in red and `(+N)` for the rest.
+- **Domains behind a CDN** are reported as a finding and the program asks whether to skip them before scanning (see CDN detection above). Scanning a CDN IP reveals the provider's infrastructure, not the origin servers, and carries a risk of being blocked or disturbing a third party; if you scan them anyway, each IP is still scanned once. Skipped domains appear as `Not scanned` / `Shared IP CDN`, with their first IP in red and `(+N)` for the rest.
 - IPs are listed IPv4 first, in a stable order. IPv6 addresses are scanned with Nmap `-6`: the program announces them first, and skips them if this machine has no IPv6 connectivity.
 
 Nmap requires elevated privileges; the program prompts for the sudo password interactively (up to 3 attempts) and never stores it.
